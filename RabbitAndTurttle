@@ -1,0 +1,131 @@
+class AnimalThread extends Thread {
+    private String name;
+    private int basePriority;
+    private int distance = 0;
+    private static final int FINISH_LINE = 100;
+    private static AnimalThread leader = null;
+    private static final Object lock = new Object();
+
+    AnimalThread(String name, int priority) {
+        this.name = name;
+        this.basePriority = priority;
+        this.setName(name);
+        this.setPriority(priority);
+    }
+
+    public void run() {
+        System.out.println(name + " начинает гонку! Приоритет: " + getPriority());
+
+        while (distance < FINISH_LINE) {
+            try {
+                // Бежим
+                distance += 5;
+                System.out.println(name + " пробежал " + distance + " метров (приоритет: " + getPriority() + ")");
+
+                // Проверяем и обновляем лидера
+                updateLeader();
+
+                // Динамически меняем приоритет
+                adjustPriority();
+
+                // Задержка зависит от текущего приоритета
+                int delay = calculateDelay();
+                Thread.sleep(delay);
+
+            } catch (InterruptedException e) {
+                System.out.println(name + " был прерван!");
+                return;
+            }
+        }
+
+        System.out.println("*** " + name + " ФИНИШИРОВАЛ! ***");
+    }
+
+    private void updateLeader() {
+        synchronized(lock) {
+            if (leader == null || this.distance > leader.distance) {
+                leader = this;
+            }
+        }
+    }
+
+    private void adjustPriority() {
+        synchronized(lock) {
+            if (leader != null) {
+                if (this == leader) {
+                    // Лидер замедляется (низкий приоритет)
+                    this.setPriority(Math.max(Thread.MIN_PRIORITY, basePriority - 3));
+                } else {
+                    // Отстающий ускоряется (высокий приоритет)
+                    int catchUpPriority = Math.min(Thread.MAX_PRIORITY, basePriority + 5);
+                    this.setPriority(catchUpPriority);
+
+                    // Если сильно отстал - максимальное ускорение
+                    if (leader.distance - this.distance > 20) {
+                        this.setPriority(Thread.MAX_PRIORITY);
+                    }
+                }
+            }
+        }
+    }
+
+    private int calculateDelay() {
+        // Чем выше приоритет, тем меньше задержка (быстрее бежит)
+        int baseDelay = 800;
+        int priorityFactor = getPriority() * 60;
+        return Math.max(baseDelay - priorityFactor, 100);
+    }
+
+    public int getDistance() {
+        return distance;
+    }
+
+    public static String getLeaderName() {
+        return leader != null ? leader.name : "Нет лидера";
+    }
+}
+
+class RabbitAndTurtle {
+    private AnimalThread turtle;
+    private AnimalThread rabbit;
+
+    RabbitAndTurtle() {
+        // Создаем зверушек
+        turtle = new AnimalThread("Черепаха", 4);
+        rabbit = new AnimalThread("Заяц", 6);
+
+        // Запускаем мониторинг
+        startMonitoring();
+
+        turtle.start();
+        rabbit.start();
+    }
+
+    private void startMonitoring() {
+        Thread monitor = new Thread(() -> {
+            while (turtle.isAlive() || rabbit.isAlive()) {
+                try {
+                    Thread.sleep(1000);
+                    System.out.println("=== СТАТУС ===");
+                    System.out.println("Лидер: " + AnimalThread.getLeaderName());
+                    System.out.println("Черепаха: " + turtle.getDistance() + "м, приоритет: " + turtle.getPriority());
+                    System.out.println("Заяц: " + rabbit.getDistance() + "м, приоритет: " + rabbit.getPriority());
+                    System.out.println("===============");
+                } catch (InterruptedException e) {
+                    break;
+                }
+            }
+        });
+        monitor.setDaemon(true);
+        monitor.start();
+    }
+}
+
+public class Main {
+    public static void main(String[] args) {
+        System.out.println("=== ГОНКА ЧЕРЕПАХИ И ЗАЙЦА ===");
+        System.out.println("================================\n");
+
+        new RabbitAndTurtle();
+    }
+}
